@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MovieBuzz SA</title>
+<meta name="google-site-verification" content="9fFdmAP9CJewIH-I5ZZoSJAJHSM4mNQFovtAo-7P9as" />
+
+<style>
+body { margin:0; font-family:Arial; background:#000; color:#fff; }
+header{ display:flex; justify-content:space-between; align-items:center; padding:15px; background:#111; border-bottom:2px solid red; }
+header h1{ color:red; cursor:pointer; }
+nav button{ background:none; border:none; color:white; margin:0 8px; font-size:15px; cursor:pointer; }
+nav button:hover{ color:red; }
+#searchInput{ padding:6px; border-radius:5px; border:none; }
+.slider{ height:400px; position:relative; overflow:hidden; margin-bottom:20px; }
+.slide{ position:absolute; width:100%; height:100%; background-size:cover; background-position:center; display:flex; align-items:flex-end; transition:0.5s; }
+.slideInfo{ background:rgba(0,0,0,0.7); padding:20px; width:100%; }
+.grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:15px; padding:20px; }
+.card img{ width:100%; border-radius:8px; cursor:pointer; transition:0.3s; }
+.card img:hover{ transform:scale(1.05); }
+.card button{ margin-top:5px; width:100%; padding:6px; background:red; border:none; color:white; border-radius:5px; cursor:pointer; }
+.hero{ padding:20px; }
+.player{ width:100%; height:400px; }
+</style>
+</head>
+
+<body>
+
+<header>
+<h1 onclick="showHome()">🎬 MovieBuzz SA</h1>
+<nav>
+<button onclick="showHome()">🏠 Home</button>
+<button onclick="showMovies()">🎬 Movies</button>
+<button onclick="showTV()">📺 TV Shows</button>
+<button onclick="showWatchlist()">⭐ Watchlist</button>
+<input type="text" id="searchInput" placeholder="Search...">
+<button onclick="searchContent()">🔍</button>
+<button onclick="showAuth()">🔐 Login</button>
+<button onclick="showProfile()">👤 Profile</button>
+<button onclick="logout()">🚪 Logout</button>
+</nav>
+</header>
+
+<div id="content">
+<!-- Slider and content will appear here -->
+</div>
+
+<script>
+const API_KEY="c268d99cee99c69dceb9cc654be2e71e";
+const IMG="https://image.tmdb.org/t/p/w500";
+const BACK="https://image.tmdb.org/t/p/original";
+
+let users = JSON.parse(localStorage.getItem("users")) || [];
+let currentUser = localStorage.getItem("currentUser");
+
+/* ---------------- USER SYSTEM ---------------- */
+function saveUsers(){ localStorage.setItem("users",JSON.stringify(users)); }
+function requireLogin(){ if(!currentUser){ alert("Login first"); showAuth(); return false; } return true; }
+
+function showAuth(){
+document.getElementById("content").innerHTML=`
+<div style="text-align:center;padding:40px">
+<h2>Login / Register</h2>
+<input id="username" placeholder="Username"><br><br>
+<input id="password" type="password" placeholder="Password"><br><br>
+<button onclick="register()">Register</button>
+<button onclick="login()">Login</button>
+</div>`;
+}
+function register(){
+const u=document.getElementById("username").value;
+const p=document.getElementById("password").value;
+if(!u||!p){ alert("Fill all fields"); return; }
+if(users.find(x=>x.username===u)){ alert("User exists"); return; }
+users.push({username:u,password:p});
+saveUsers(); alert("Account created");
+}
+function login(){
+const u=document.getElementById("username").value;
+const p=document.getElementById("password").value;
+const user=users.find(x=>x.username===u && x.password===p);
+if(!user){ alert("Invalid login"); return; }
+currentUser=u; localStorage.setItem("currentUser",u);
+alert("Login successful"); showHome();
+}
+function logout(){ currentUser=null; localStorage.removeItem("currentUser"); alert("Logged out"); showHome(); }
+
+/* ---------------- WATCHLIST ---------------- */
+function getWatchlist(){ return currentUser ? JSON.parse(localStorage.getItem("watch_"+currentUser))||[] : []; }
+function saveWatchlist(list){ localStorage.setItem("watch_"+currentUser,JSON.stringify(list)); }
+function addWatch(type,id,title,poster){ if(!requireLogin())return; let w=getWatchlist(); if(!w.find(i=>i.id===id)){ w.push({type,id,title,poster}); saveWatchlist(w); alert("Added to watchlist"); } }
+function removeWatch(id){ let w=getWatchlist(); w=w.filter(i=>i.id!==id); saveWatchlist(w); showWatchlist(); }
+function showWatchlist(){ if(!requireLogin())return; let w=getWatchlist(); let html="<div class='grid'>"; w.forEach(m=>{ html+=`<div class='card'><img src='${IMG+m.poster}' onclick="openDetails('${m.type}',${m.id})"><button onclick="removeWatch(${m.id})">Remove</button></div>` }); html+="</div>"; document.getElementById("content").innerHTML=html; }
+
+/* ---------------- PROFILE ---------------- */
+function showProfile(){ if(!requireLogin())return; document.getElementById("content").innerHTML=`
+<div style="text-align:center;padding:40px">
+<h2>👤 Profile</h2>
+<p>Username: ${currentUser}</p>
+<p>Saved movies: ${getWatchlist().length}</p>
+<button onclick="showWatchlist()">My Watchlist</button>
+</div>`; }
+
+/* ---------------- GRID ---------------- */
+function createGrid(list,typeOverride=null){ let html="<div class='grid'>"; list.forEach(i=>{ if(!i.poster_path)return; let type=typeOverride||i.media_type; html+=`<div class='card'><img src='${IMG+i.poster_path}' onclick="openDetails('${type}',${i.id})"></div>` }); html+="</div>"; return html; }
+
+/* ---------------- SLIDER ---------------- */
+function loadSlider(){
+fetch(`https://api.themoviedb.org/3/trending/movie/week?api_key=${API_KEY}`)
+.then(r=>r.json())
+.then(d=>{
+let slides=d.results.slice(0,5);
+let html="";
+slides.forEach((m,i)=>{
+html+=`<div class="slide" style="background-image:url('${BACK+m.backdrop_path}');${i==0?'':'display:none'}">
+<div class="slideInfo"><h2>${m.title}</h2><p>${m.overview.slice(0,100)}</p><button onclick="openDetails('movie',${m.id})">▶ Watch</button></div></div>`;
+});
+document.getElementById("slider").innerHTML=html;
+startSlider();
+});
+}
+let slideIndex=0;
+function startSlider(){ let s=document.querySelectorAll(".slide"); setInterval(()=>{ s[slideIndex].style.display="none"; slideIndex=(slideIndex+1)%s.length; s[slideIndex].style.display="flex"; },5000); }
+
+/* ---------------- HOME ---------------- */
+function showHome(){
+document.getElementById("content").innerHTML=`<div id="slider" class="slider"></div><div id="homeGrid"></div>`;
+loadSlider();
+fetch(`https://api.themoviedb.org/3/trending/all/week?api_key=${API_KEY}`)
+.then(r=>r.json())
+.then(d=>{ document.getElementById("homeGrid").innerHTML=createGrid(d.results) });
+}
+
+/* ---------------- MOVIES ---------------- */
+function showMovies(){ fetch(`https://api.themoviedb.org/3/trending/movie/week?api_key=${API_KEY}`).then(r=>r.json()).then(d=>{ document.getElementById("content").innerHTML=createGrid(d.results,"movie") }); }
+
+/* ---------------- TV ---------------- */
+function showTV(){ fetch(`https://api.themoviedb.org/3/trending/tv/week?api_key=${API_KEY}`).then(r=>r.json()).then(d=>{ document.getElementById("content").innerHTML=createGrid(d.results,"tv") }); }
+
+/* ---------------- SEARCH ---------------- */
+function searchContent(){ let q=document.getElementById("searchInput").value; if(!q) return; fetch(`https://api.themoviedb.org/3/search/multi?api_key=${API_KEY}&query=${q}`).then(r=>r.json()).then(d=>{ document.getElementById("content").innerHTML=createGrid(d.results) }); }
+
+/* ---------------- DETAILS + PLAYER + DOWNLOAD ---------------- */
+function openDetails(type,id){
+fetch(`https://api.themoviedb.org/3/${type}/${id}?api_key=${API_KEY}&append_to_response=videos`)
+.then(r=>r.json())
+.then(d=>{
+const trailer = d.videos.results.find(v=>v.type==="Trailer");
+document.getElementById("content").innerHTML=`
+<div class="hero">
+<h2>${d.title||d.name}</h2>
+<iframe class="player" src="https://vidsrc.xyz/embed/${type}/${id}" frameborder="0" allowfullscreen></iframe>
+<p>${d.overview}</p>
+<button onclick="addWatch('${type}',${id},'${d.title||d.name}','${d.poster_path}')">⭐ Add to Watchlist</button>
+${trailer ? `<button onclick="window.open('https://www.youtube.com/watch?v=${trailer.key}')">▶ Watch Trailer</button>
+<button onclick="downloadTrailer('${trailer.key}')">⬇ Download Trailer</button>` : ''}
+</div>`;
+});
+}
+function downloadTrailer(trailerKey){ window.open(`https://y2mate.com/youtube/${trailerKey}`,'_blank'); }
+
+showHome();
+</script>
+</body>
+</html>
